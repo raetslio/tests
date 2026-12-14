@@ -1,0 +1,531 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Liquid Glass Menü</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&display=swap">
+<style>
+/* Layout: leere Wandfläche, ein schwebendes Menü am unteren Rand.
+   Glas-Kern (Refraktionsprofil, Displacement- und Specular-Map) nach
+   archisvaze/liquid-glass, MIT-Lizenz, (c) 2026 Archis Vaze. */
+:root {
+  --bg: #eef0f6;
+  --fg: #11131c;
+  --accent: #0a7cff;
+  --bar-fill: rgba(255, 255, 255, 0.5);
+  --bar-ring-in: rgba(255, 255, 255, 0.75);
+  --bar-ring-out: rgba(110, 116, 134, 0.28);
+  --pill: rgba(118, 118, 128, 0.17);
+  --lens-rim: rgba(255, 255, 255, 0.9);
+  --lens-ring: rgba(120, 128, 150, 0.32);
+  --shadow: rgba(30, 36, 60, 0.16);
+  --wall: linear-gradient(160deg, #f7f2ff 0%, #e8f1ff 55%, #fdeedd 100%);
+  --o1a: #ff9ec7; --o1b: #ffd2a8;
+  --o2a: #8fc5ff; --o2b: #b9a7ff;
+  --o3a: #7be3d0; --o3b: #9fd2ff;
+  --grid: rgba(60, 70, 110, 0.12);
+  --h: 64px;
+  --font: "Inter", -apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, sans-serif;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #0a0b12;
+    --fg: #f4f5fa;
+    --accent: #2f95ff;
+    --bar-fill: rgba(46, 48, 62, 0.5);
+    --bar-ring-in: rgba(255, 255, 255, 0.14);
+    --bar-ring-out: rgba(255, 255, 255, 0.1);
+    --pill: rgba(255, 255, 255, 0.17);
+    --lens-rim: rgba(255, 255, 255, 0.55);
+    --lens-ring: rgba(255, 255, 255, 0.22);
+    --shadow: rgba(0, 0, 0, 0.5);
+    --wall: linear-gradient(160deg, #0e0a22 0%, #0a1430 55%, #1b0f2b 100%);
+    --o1a: #d93d8c; --o1b: #6b2bb5;
+    --o2a: #2c6cff; --o2b: #3d2bb8;
+    --o3a: #14b8a6; --o3b: #1f5fd2;
+    --grid: rgba(150, 170, 255, 0.14);
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #0a0b12;
+  --fg: #f4f5fa;
+  --accent: #2f95ff;
+  --bar-fill: rgba(46, 48, 62, 0.5);
+  --bar-ring-in: rgba(255, 255, 255, 0.14);
+  --bar-ring-out: rgba(255, 255, 255, 0.1);
+  --pill: rgba(255, 255, 255, 0.17);
+  --lens-rim: rgba(255, 255, 255, 0.55);
+  --lens-ring: rgba(255, 255, 255, 0.22);
+  --shadow: rgba(0, 0, 0, 0.5);
+  --wall: linear-gradient(160deg, #0e0a22 0%, #0a1430 55%, #1b0f2b 100%);
+  --o1a: #d93d8c; --o1b: #6b2bb5;
+  --o2a: #2c6cff; --o2b: #3d2bb8;
+  --o3a: #14b8a6; --o3b: #1f5fd2;
+  --grid: rgba(150, 170, 255, 0.14);
+  color-scheme: dark;
+}
+
+html, body { height: 100%; }
+body {
+  background: var(--bg);
+  color: var(--fg);
+  font-family: var(--font);
+  overflow: hidden;
+  -webkit-font-smoothing: antialiased;
+}
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+
+/* Wand mit Formen, damit die Lichtbrechung etwas zum Verbiegen hat */
+.wall { position: fixed; inset: 0; z-index: 0; background: var(--wall); overflow: hidden; }
+.orb { position: absolute; border-radius: 50%; will-change: transform; }
+.o1 { width: 62vmax; height: 62vmax; left: -18vmax; top: -22vmax; background: radial-gradient(circle at 30% 30%, var(--o1a), var(--o1b)); opacity: 0.85; animation: drift1 38s ease-in-out infinite alternate; }
+.o2 { width: 54vmax; height: 54vmax; right: -16vmax; top: 18vh; background: radial-gradient(circle at 35% 35%, var(--o2a), var(--o2b)); opacity: 0.8; animation: drift2 44s ease-in-out infinite alternate; }
+.o3 { width: 38vmax; height: 38vmax; left: 8vw; bottom: -14vmax; background: radial-gradient(circle at 40% 40%, var(--o3a), var(--o3b)); opacity: 0.85; animation: drift3 32s ease-in-out infinite alternate; }
+.grid {
+  position: absolute; inset: 0;
+  background:
+    repeating-linear-gradient(90deg, var(--grid) 0 1px, transparent 1px 44px),
+    repeating-linear-gradient(0deg, var(--grid) 0 1px, transparent 1px 44px);
+  -webkit-mask-image: linear-gradient(to top, #000 0%, transparent 55%);
+  mask-image: linear-gradient(to top, #000 0%, transparent 55%);
+}
+@keyframes drift1 { to { transform: translate(8vw, 10vh) scale(1.06); } }
+@keyframes drift2 { to { transform: translate(-10vw, -8vh) scale(0.94); } }
+@keyframes drift3 { to { transform: translate(26vw, -6vh) scale(1.1); } }
+
+/* Menü */
+.dock {
+  position: fixed; left: 0; right: 0; z-index: 5;
+  bottom: calc(14px + env(safe-area-inset-bottom, 0px));
+  display: flex; justify-content: center;
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+  pointer-events: none;
+}
+.bar {
+  pointer-events: auto;
+  position: relative;
+  width: 100%; max-width: 380px; height: var(--h);
+  border-radius: calc(var(--h) / 2);
+  background: var(--bar-fill);
+  -webkit-backdrop-filter: blur(20px) saturate(1.6);
+  backdrop-filter: blur(20px) saturate(1.6);
+  box-shadow:
+    inset 0 0 0 1px var(--bar-ring-in),
+    0 0 0 0.5px var(--bar-ring-out),
+    0 10px 28px -6px var(--shadow),
+    0 2px 6px rgba(0, 0, 0, 0.05);
+  touch-action: none;
+  user-select: none; -webkit-user-select: none;
+  -webkit-tap-highlight-color: transparent;
+  cursor: pointer;
+}
+.svg-glass .bar { -webkit-backdrop-filter: url(#bar-filter); backdrop-filter: url(#bar-filter); }
+
+.pill {
+  position: absolute; top: 4px; left: 4px;
+  width: calc((100% - 8px) / 4);
+  height: calc(var(--h) - 8px);
+  border-radius: 999px;
+  background: var(--pill);
+  transform: translateX(calc(var(--i, 0) * 100%));
+  transition: opacity 0.22s ease;
+}
+.bar.on .pill { opacity: 0; }
+
+.tabs { position: relative; display: grid; grid-template-columns: repeat(4, 1fr); height: 100%; padding: 4px; box-sizing: border-box; }
+.tab {
+  appearance: none; -webkit-appearance: none; background: none; border: 0; margin: 0; padding: 0;
+  font: inherit; color: var(--fg);
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px;
+  border-radius: 999px; cursor: pointer;
+  transition: color 0.2s ease;
+}
+.tab svg { width: 26px; height: 26px; display: block; }
+.tab span { font-size: 10.5px; font-weight: 500; letter-spacing: 0.01em; line-height: 1; }
+.bar:not(.on) .tab[aria-selected="true"] { color: var(--accent); }
+.tab:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+
+/* Glaslinse */
+.lens {
+  position: absolute; z-index: 3;
+  width: var(--lw, 120px); height: var(--lh, 80px);
+  left: calc(var(--cx, 50px) - var(--lw, 120px) / 2);
+  top: calc((var(--h) - var(--lh, 80px)) / 2);
+  border-radius: 999px;
+  overflow: hidden;
+  opacity: 0; transform: scale(0.8);
+  pointer-events: none;
+  background: rgba(255, 255, 255, 0.04);
+  -webkit-backdrop-filter: blur(3px) saturate(1.4);
+  backdrop-filter: blur(3px) saturate(1.4);
+  box-shadow:
+    inset 0 0 0 1px var(--lens-rim),
+    inset 0 3px 10px -2px var(--lens-rim),
+    inset 0 -3px 10px -4px var(--lens-rim),
+    0 12px 30px -4px var(--shadow),
+    0 0 0 0.5px var(--bar-ring-out);
+  transition: left 0.46s cubic-bezier(0.3, 1.35, 0.5, 1), transform 0.4s cubic-bezier(0.3, 1.5, 0.5, 1), opacity 0.18s ease;
+}
+.svg-glass .lens { -webkit-backdrop-filter: url(#lens-filter); backdrop-filter: url(#lens-filter); }
+.lens::after {
+  content: ""; position: absolute; inset: 7px; border-radius: 999px; pointer-events: none;
+  box-shadow: inset 0 0 0 1px var(--lens-ring);
+}
+.bar.on .lens { opacity: 1; transform: scale(1); }
+.bar.snap .lens, .bar.snap .lens-inner { transition: none !important; }
+.bar.dragging .lens, .bar.dragging .lens-inner { transition: left 0.09s linear, transform 0.4s cubic-bezier(0.3, 1.5, 0.5, 1), opacity 0.18s ease, transform-origin 0.09s linear; }
+
+.lens-inner {
+  position: absolute;
+  left: calc(-1 * (var(--cx, 50px) - var(--lw, 120px) / 2));
+  top: calc((var(--lh, 80px) - var(--h)) / 2);
+  width: var(--bw, 380px); height: var(--h);
+  transform-origin: var(--cx, 50px) 50%;
+  transform: scale(1);
+  color: var(--accent);
+  transition: left 0.46s cubic-bezier(0.3, 1.35, 0.5, 1), transform 0.4s cubic-bezier(0.3, 1.5, 0.5, 1), transform-origin 0.46s cubic-bezier(0.3, 1.35, 0.5, 1);
+}
+.bar.on .lens-inner { transform: scale(1.14); }
+.lens-inner .tab { color: var(--accent); }
+
+/* Fallback für Safari und Firefox: kein SVG-Filter als backdrop-filter möglich.
+   Statt echter Brechung: Unschärfe, Sättigung, Glanzränder mit Farbsaum und vergrößerte Symbole. */
+html:not(.svg-glass) .bar {
+  -webkit-backdrop-filter: blur(22px) saturate(1.8) brightness(1.04);
+  backdrop-filter: blur(22px) saturate(1.8) brightness(1.04);
+}
+html:not(.svg-glass) .lens {
+  background:
+    radial-gradient(120% 90% at 50% -10%, rgba(255,255,255,0.38), rgba(255,255,255,0) 55%),
+    radial-gradient(120% 90% at 50% 112%, rgba(255,255,255,0.28), rgba(255,255,255,0) 55%),
+    rgba(255, 255, 255, 0.06);
+  -webkit-backdrop-filter: blur(1.5px) saturate(2) brightness(1.1) contrast(1.05);
+  backdrop-filter: blur(1.5px) saturate(2) brightness(1.1) contrast(1.05);
+  box-shadow:
+    inset 0 0 0 1px var(--lens-rim),
+    inset 3px 0 5px -2px rgba(255, 70, 170, 0.45),
+    inset -3px 0 5px -2px rgba(60, 190, 255, 0.5),
+    inset 0 4px 10px -3px var(--lens-rim),
+    inset 0 -4px 10px -4px var(--lens-rim),
+    0 12px 30px -4px var(--shadow),
+    0 0 0 0.5px var(--bar-ring-out);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .orb { animation: none; }
+  .lens, .lens-inner { transition-duration: 0.01s !important; }
+}
+</style>
+</head>
+<body>
+<div class="wall" aria-hidden="true">
+  <div class="orb o1"></div><div class="orb o2"></div><div class="orb o3"></div>
+  <div class="grid"></div>
+</div>
+<h1 class="sr">Liquid Glass Menü</h1>
+
+<svg xmlns="http://www.w3.org/2000/svg" width="0" height="0" style="position:absolute;overflow:hidden" color-interpolation-filters="sRGB" aria-hidden="true">
+  <defs id="svg-defs"></defs>
+</svg>
+
+<div class="dock">
+  <nav class="bar" id="bar" aria-label="Hauptmenü">
+    <div class="pill"></div>
+    <div class="tabs" role="tablist" id="tabs">
+      <button class="tab" role="tab" aria-selected="true" tabindex="0" data-i="0">
+        <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2.9 3.1 10.2a1 1 0 0 0-.36.77V20a1.5 1.5 0 0 0 1.5 1.5H9V15.2h6v6.3h4.76A1.5 1.5 0 0 0 21.26 20v-9.03a1 1 0 0 0-.36-.77z"/></svg>
+        <span>Start</span>
+      </button>
+      <button class="tab" role="tab" aria-selected="false" tabindex="-1" data-i="1">
+        <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path fill-rule="evenodd" d="M12 2.5a9.5 9.5 0 1 0 0 19 9.5 9.5 0 0 0 0-19zM15.9 8.1 14 13.9 8.1 15.9 10 10.1z"/></svg>
+        <span>Entdecken</span>
+      </button>
+      <button class="tab" role="tab" aria-selected="false" tabindex="-1" data-i="2">
+        <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8.6 4.4h10.2a2.4 2.4 0 0 1 2.4 2.4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><path fill-rule="evenodd" d="M8.5 7h10a2.5 2.5 0 0 1 2.5 2.5v7a2.5 2.5 0 0 1-2.5 2.5h-10A2.5 2.5 0 0 1 6 16.5v-7A2.5 2.5 0 0 1 8.5 7zM12.6 9.4a1.5 1.5 0 1 0 0 3 1.5 1.5 0 0 0 0-3zM7.2 16.8l3.4-3 2.4 2.2 2-1.8 4.8 2.6z"/><path d="M3.4 9.2v8.3a2.4 2.4 0 0 0 2.4 2.4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+        <span>Mediathek</span>
+      </button>
+      <button class="tab" role="tab" aria-selected="false" tabindex="-1" data-i="3">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><circle cx="10.6" cy="10.6" r="6.6"/><path d="m15.7 15.7 5 5"/></svg>
+        <span>Suche</span>
+      </button>
+    </div>
+    <div class="lens" id="lens" aria-hidden="true">
+      <div class="lens-inner" id="lensInner">
+        <div class="tabs">
+          <div class="tab"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 2.9 3.1 10.2a1 1 0 0 0-.36.77V20a1.5 1.5 0 0 0 1.5 1.5H9V15.2h6v6.3h4.76A1.5 1.5 0 0 0 21.26 20v-9.03a1 1 0 0 0-.36-.77z"/></svg><span>Start</span></div>
+          <div class="tab"><svg viewBox="0 0 24 24" fill="currentColor"><path fill-rule="evenodd" d="M12 2.5a9.5 9.5 0 1 0 0 19 9.5 9.5 0 0 0 0-19zM15.9 8.1 14 13.9 8.1 15.9 10 10.1z"/></svg><span>Entdecken</span></div>
+          <div class="tab"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M8.6 4.4h10.2a2.4 2.4 0 0 1 2.4 2.4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><path fill-rule="evenodd" d="M8.5 7h10a2.5 2.5 0 0 1 2.5 2.5v7a2.5 2.5 0 0 1-2.5 2.5h-10A2.5 2.5 0 0 1 6 16.5v-7A2.5 2.5 0 0 1 8.5 7zM12.6 9.4a1.5 1.5 0 1 0 0 3 1.5 1.5 0 0 0 0-3zM7.2 16.8l3.4-3 2.4 2.2 2-1.8 4.8 2.6z"/><path d="M3.4 9.2v8.3a2.4 2.4 0 0 0 2.4 2.4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg><span>Mediathek</span></div>
+          <div class="tab"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><circle cx="10.6" cy="10.6" r="6.6"/><path d="m15.7 15.7 5 5"/></svg><span>Suche</span></div>
+        </div>
+      </div>
+    </div>
+  </nav>
+</div>
+
+<script>
+(function () {
+  /* ---- Glas-Kern, portiert aus archisvaze/liquid-glass (MIT) ---- */
+  var SURFACE = {
+    convex_squircle: function (x) { return Math.pow(1 - Math.pow(1 - x, 4), 0.25); }
+  };
+
+  function refractionProfile(thickness, bezel, heightFn, ior, samples) {
+    samples = samples || 128;
+    var eta = 1 / ior;
+    function refract(nx, ny) {
+      var dot = ny;
+      var k = 1 - eta * eta * (1 - dot * dot);
+      if (k < 0) return null;
+      var sq = Math.sqrt(k);
+      return [-(eta * dot + sq) * nx, eta - (eta * dot + sq) * ny];
+    }
+    var profile = new Float64Array(samples);
+    for (var i = 0; i < samples; i++) {
+      var x = i / samples;
+      var y = heightFn(x);
+      var dx = x < 1 ? 0.0001 : -0.0001;
+      var y2 = heightFn(x + dx);
+      var deriv = (y2 - y) / dx;
+      var mag = Math.sqrt(deriv * deriv + 1);
+      var ref = refract(-deriv / mag, -1 / mag);
+      if (!ref) { profile[i] = 0; continue; }
+      profile[i] = ref[0] * ((y * bezel + thickness) / ref[1]);
+    }
+    return profile;
+  }
+
+  function displacementMap(w, h, radius, bezel, profile, maxDisp) {
+    var c = document.createElement('canvas');
+    c.width = w; c.height = h;
+    var ctx = c.getContext('2d');
+    var img = ctx.createImageData(w, h);
+    var d = img.data;
+    for (var i = 0; i < d.length; i += 4) { d[i] = 128; d[i + 1] = 128; d[i + 2] = 0; d[i + 3] = 255; }
+    var r = radius, rSq = r * r, r1Sq = (r + 1) * (r + 1);
+    var rBSq = Math.pow(Math.max(r - bezel, 0), 2);
+    var wB = w - r * 2, hB = h - r * 2, S = profile.length;
+    for (var y1 = 0; y1 < h; y1++) {
+      for (var x1 = 0; x1 < w; x1++) {
+        var x = x1 < r ? x1 - r : x1 >= w - r ? x1 - r - wB : 0;
+        var y = y1 < r ? y1 - r : y1 >= h - r ? y1 - r - hB : 0;
+        var dSq = x * x + y * y;
+        if (dSq > r1Sq || dSq < rBSq) continue;
+        var dist = Math.sqrt(dSq);
+        var fromSide = r - dist;
+        var op = dSq < rSq ? 1 : 1 - (dist - Math.sqrt(rSq)) / (Math.sqrt(r1Sq) - Math.sqrt(rSq));
+        if (op <= 0 || dist === 0) continue;
+        var cos = x / dist, sin = y / dist;
+        var bi = Math.min(((fromSide / bezel) * S) | 0, S - 1);
+        var disp = profile[bi] || 0;
+        var dX = (-cos * disp) / maxDisp, dY = (-sin * disp) / maxDisp;
+        var idx = (y1 * w + x1) * 4;
+        d[idx] = (128 + dX * 127 * op + 0.5) | 0;
+        d[idx + 1] = (128 + dY * 127 * op + 0.5) | 0;
+      }
+    }
+    ctx.putImageData(img, 0, 0);
+    return c.toDataURL();
+  }
+
+  function specularMap(w, h, radius, bezel, angle) {
+    angle = angle != null ? angle : Math.PI / 3;
+    var c = document.createElement('canvas');
+    c.width = w; c.height = h;
+    var ctx = c.getContext('2d');
+    var img = ctx.createImageData(w, h);
+    var d = img.data;
+    var r = radius, rSq = r * r, r1Sq = (r + 1) * (r + 1);
+    var rBSq = Math.pow(Math.max(r - bezel, 0), 2);
+    var wB = w - r * 2, hB = h - r * 2;
+    var sv = [Math.cos(angle), Math.sin(angle)];
+    for (var y1 = 0; y1 < h; y1++) {
+      for (var x1 = 0; x1 < w; x1++) {
+        var x = x1 < r ? x1 - r : x1 >= w - r ? x1 - r - wB : 0;
+        var y = y1 < r ? y1 - r : y1 >= h - r ? y1 - r - hB : 0;
+        var dSq = x * x + y * y;
+        if (dSq > r1Sq || dSq < rBSq) continue;
+        var dist = Math.sqrt(dSq);
+        var fromSide = r - dist;
+        var op = dSq < rSq ? 1 : 1 - (dist - Math.sqrt(rSq)) / (Math.sqrt(r1Sq) - Math.sqrt(rSq));
+        if (op <= 0 || dist === 0) continue;
+        var cos = x / dist, sin = -y / dist;
+        var dot = Math.abs(cos * sv[0] + sin * sv[1]);
+        var edge = Math.sqrt(Math.max(0, 1 - Math.pow(1 - fromSide, 2)));
+        var coeff = dot * edge;
+        var col = (255 * coeff) | 0;
+        var alpha = (col * coeff * op) | 0;
+        var idx = (y1 * w + x1) * 4;
+        d[idx] = col; d[idx + 1] = col; d[idx + 2] = col; d[idx + 3] = alpha;
+      }
+    }
+    ctx.putImageData(img, 0, 0);
+    return c.toDataURL();
+  }
+
+  /* Filter mit optionaler Farbaufspaltung (Rot, Grün, Blau werden leicht unterschiedlich verschoben) */
+  function filterMarkup(id, w, h, radius, o) {
+    var bezel = Math.min(o.bezel, radius - 1, Math.min(w, h) / 2 - 1);
+    var profile = refractionProfile(o.thick, bezel, SURFACE.convex_squircle, o.ior, 128);
+    var maxDisp = 1;
+    for (var i = 0; i < profile.length; i++) maxDisp = Math.max(maxDisp, Math.abs(profile[i]));
+    var disp = displacementMap(w, h, radius, bezel, profile, maxDisp);
+    var spec = specularMap(w, h, radius, bezel * 2.5);
+    var s = maxDisp * o.scale;
+    var core;
+    if (o.chroma) {
+      core =
+        '<feDisplacementMap in="b" in2="map" scale="' + (s * (1 - o.chroma)) + '" xChannelSelector="R" yChannelSelector="G" result="dR"/>' +
+        '<feColorMatrix in="dR" type="matrix" values="1 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 1 0" result="cR"/>' +
+        '<feDisplacementMap in="b" in2="map" scale="' + s + '" xChannelSelector="R" yChannelSelector="G" result="dG"/>' +
+        '<feColorMatrix in="dG" type="matrix" values="0 0 0 0 0  0 1 0 0 0  0 0 0 0 0  0 0 0 1 0" result="cG"/>' +
+        '<feDisplacementMap in="b" in2="map" scale="' + (s * (1 + o.chroma)) + '" xChannelSelector="R" yChannelSelector="G" result="dB"/>' +
+        '<feColorMatrix in="dB" type="matrix" values="0 0 0 0 0  0 0 0 0 0  0 0 1 0 0  0 0 0 1 0" result="cB"/>' +
+        '<feBlend in="cR" in2="cG" mode="screen" result="rg"/>' +
+        '<feBlend in="rg" in2="cB" mode="screen" result="displaced"/>';
+    } else {
+      core = '<feDisplacementMap in="b" in2="map" scale="' + s + '" xChannelSelector="R" yChannelSelector="G" result="displaced"/>';
+    }
+    return '<filter id="' + id + '" x="0%" y="0%" width="100%" height="100%">' +
+      '<feGaussianBlur in="SourceGraphic" stdDeviation="' + o.blur + '" result="b"/>' +
+      '<feImage href="' + disp + '" x="0" y="0" width="' + w + '" height="' + h + '" result="map"/>' +
+      core +
+      '<feColorMatrix in="displaced" type="saturate" values="' + o.sat + '" result="displaced_sat"/>' +
+      '<feImage href="' + spec + '" x="0" y="0" width="' + w + '" height="' + h + '" result="spec_layer"/>' +
+      '<feComposite in="displaced_sat" in2="spec_layer" operator="in" result="spec_masked"/>' +
+      '<feComponentTransfer in="spec_layer" result="spec_faded"><feFuncA type="linear" slope="' + o.spec + '"/></feComponentTransfer>' +
+      '<feBlend in="spec_masked" in2="displaced" mode="normal" result="with_sat"/>' +
+      '<feBlend in="spec_faded" in2="with_sat" mode="normal"/>' +
+      '</filter>';
+  }
+
+  function isChromium() {
+    var uad = navigator.userAgentData;
+    if (uad && uad.brands && uad.brands.some(function (b) { return /Chromium/.test(b.brand); })) return true;
+    return /\bChrome\//.test(navigator.userAgent);
+  }
+  var svgGlass = isChromium();
+  if (svgGlass) document.documentElement.classList.add('svg-glass');
+
+  /* ---- Menü ---- */
+  var bar = document.getElementById('bar');
+  var tabsEl = document.getElementById('tabs');
+  var tabs = Array.prototype.slice.call(tabsEl.querySelectorAll('.tab'));
+  var PAD = 4, N = tabs.length;
+  var state = { i: 0, tw: 93, pressing: false };
+  var hideTimer = 0;
+
+  function centerOf(i) { return PAD + state.tw * (i + 0.5); }
+  function setCx(x) { bar.style.setProperty('--cx', x + 'px'); }
+  function idxFromX(x) { return Math.max(0, Math.min(N - 1, Math.floor((x - PAD) / state.tw))); }
+  function localX(e) { return e.clientX - bar.getBoundingClientRect().left; }
+
+  function applyIndex(i) {
+    state.i = i;
+    bar.style.setProperty('--i', i);
+    tabs.forEach(function (t, k) {
+      t.setAttribute('aria-selected', k === i ? 'true' : 'false');
+      t.tabIndex = k === i ? 0 : -1;
+    });
+  }
+
+  function showLensAt(x, fromIndex) {
+    clearTimeout(hideTimer);
+    if (!bar.classList.contains('on')) {
+      bar.classList.add('snap');
+      setCx(centerOf(fromIndex));
+      void bar.offsetWidth;
+      bar.classList.remove('snap');
+      bar.classList.add('on');
+    }
+    setCx(x);
+  }
+
+  function settle(i) {
+    bar.classList.remove('dragging');
+    applyIndex(i);
+    setCx(centerOf(i));
+    clearTimeout(hideTimer);
+    hideTimer = setTimeout(function () { bar.classList.remove('on'); }, 300);
+  }
+
+  function commit(i) {
+    if (i === state.i) return;
+    var from = state.i;
+    showLensAt(centerOf(from), from);
+    requestAnimationFrame(function () {
+      requestAnimationFrame(function () { settle(i); });
+    });
+  }
+
+  var activeId = null;
+  bar.addEventListener('pointerdown', function (e) {
+    if (activeId !== null || e.button > 0) return;
+    activeId = e.pointerId;
+    try { bar.setPointerCapture(e.pointerId); } catch (err) {}
+    state.pressing = true;
+    var x = localX(e);
+    showLensAt(Math.max(centerOf(0) - state.tw * 0.2, Math.min(centerOf(N - 1) + state.tw * 0.2, x)), state.i);
+  });
+  bar.addEventListener('pointermove', function (e) {
+    if (e.pointerId !== activeId) return;
+    bar.classList.add('dragging');
+    var x = localX(e);
+    setCx(Math.max(centerOf(0) - state.tw * 0.2, Math.min(centerOf(N - 1) + state.tw * 0.2, x)));
+  });
+  function end(e) {
+    if (e.pointerId !== activeId) return;
+    activeId = null;
+    state.pressing = false;
+    settle(idxFromX(localX(e)));
+  }
+  bar.addEventListener('pointerup', end);
+  bar.addEventListener('pointercancel', end);
+
+  tabs.forEach(function (t, k) {
+    t.addEventListener('click', function (e) { if (e.detail === 0) commit(k); });
+    t.addEventListener('keydown', function (e) {
+      var n = null;
+      if (e.key === 'ArrowRight') n = Math.min(N - 1, k + 1);
+      else if (e.key === 'ArrowLeft') n = Math.max(0, k - 1);
+      else if (e.key === 'Home') n = 0;
+      else if (e.key === 'End') n = N - 1;
+      if (n !== null) { e.preventDefault(); commit(n); tabs[n].focus(); }
+    });
+  });
+
+  /* ---- Maße und Filter ---- */
+  var buildTimer = 0;
+  function measure() {
+    var w = bar.offsetWidth, h = bar.offsetHeight;
+    if (w < 40 || h < 20) return;
+    state.tw = (w - PAD * 2) / N;
+    var lw = Math.round(state.tw + 26), lh = h + 16;
+    bar.style.setProperty('--bw', w + 'px');
+    bar.style.setProperty('--tw', state.tw + 'px');
+    bar.style.setProperty('--lw', lw + 'px');
+    bar.style.setProperty('--lh', lh + 'px');
+    if (!bar.classList.contains('on')) setCx(centerOf(state.i));
+    if (!svgGlass) return;
+    try {
+      var defs = document.getElementById('svg-defs');
+      defs.innerHTML =
+        filterMarkup('bar-filter', w, h, h / 2, { bezel: 14, thick: 12, ior: 1.6, scale: 0.7, blur: 3, spec: 0.3, sat: 1.4, chroma: 0 }) +
+        filterMarkup('lens-filter', lw, lh, lh / 2, { bezel: 24, thick: 34, ior: 2.4, scale: 1, blur: 0.4, spec: 0.75, sat: 3, chroma: 0.12 });
+    } catch (err) {
+      document.documentElement.classList.remove('svg-glass');
+    }
+  }
+  function scheduleMeasure() { clearTimeout(buildTimer); buildTimer = setTimeout(measure, 80); }
+
+  applyIndex(0);
+  measure();
+  if (window.ResizeObserver) new ResizeObserver(scheduleMeasure).observe(bar);
+  else window.addEventListener('resize', scheduleMeasure);
+})();
+</script>
+</body>
+</html>
