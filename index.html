@@ -1,65 +1,254 @@
-\<!DOCTYPE html>
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#101820">
+<title>Rätslio Timer-Test</title>
 
-\<html lang="de">
-\<head>
-\<meta charset="UTF-8">
-\<meta name="viewport" content="width=device-width, initial-scale=1">
-\<meta name="theme-color" content="#101820">
-\<title>Rätslio – Timer-Test\</title>
-
-\<style>
-\* { box-sizing: border-box; }
-
-body {
-&#x20; margin: 0;
-&#x20; min-height: 100vh;
-&#x20; display: grid;
-&#x20; place-items: center;
-&#x20; background: #101820;
-&#x20; color: white;
-&#x20; font-family: -apple-system, BlinkMacSystemFont, sans-serif;
-&#x20; text-align: center;
+<style>
+* {
+  box-sizing: border-box;
 }
 
-main { width: 100%; padding: 24px; }
+body {
+  margin: 0;
+  min-height: 100vh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: #101820;
+  color: white;
+  font-family: -apple-system, BlinkMacSystemFont, sans-serif;
+  text-align: center;
+}
 
-\#timer {
-&#x20; font-size: clamp(4rem, 19vw, 6.5rem);
-&#x20; font-weight: 650;
-&#x20; font-variant-numeric: tabular-nums;
-&#x20; letter-spacing: -0.07em;
-&#x20; margin-bottom: 30px;
+main {
+  width: 100%;
+  padding: 24px;
+}
+
+#timer {
+  font-size: clamp(4rem, 19vw, 6.5rem);
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.07em;
+  margin-bottom: 30px;
 }
 
 button {
-&#x20; border: 0;
-&#x20; border-radius: 999px;
-&#x20; padding: 16px 28px;
-&#x20; background: #dce8ee;
-&#x20; color: #14232c;
-&#x20; font-size: 1rem;
-&#x20; font-weight: 650;
-&#x20; cursor: pointer;
+  border: 0;
+  border-radius: 999px;
+  padding: 16px 28px;
+  background: #dce8ee;
+  color: #14232c;
+  font-size: 1rem;
+  font-weight: 650;
+  cursor: pointer;
 }
 
-\#status {
-&#x20; margin-top: 20px;
-&#x20; color: #b7c5cc;
-&#x20; font-size: .9rem;
+#status {
+  margin-top: 20px;
+  color: #b7c5cc;
+  font-size: .9rem;
 }
-\</style>
+</style>
+</head>
 
-\</head>
+<body>
+<main>
+  <div id="timer">00:00</div>
+  <button id="toggle">Dynamic-Island-Test starten</button>
+  <div id="status"></div>
+</main>
 
-\<body>
-\<main>
-&#x20; \<div id="timer">00:00\</div>
-&#x20; \<button id="toggle">Dynamic-Island-Test starten\</button>
-&#x20; \<div id="status">\</div>
-\</main>
+<audio id="media" loop playsinline preload="auto"
+src="data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQAAAAA="></audio>
 
-\<audio id="media" loop playsinline preload="auto" src="data\:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQAAAAA=">\</audio>
+<script>
+const timerEl = document.getElementById("timer");
+const button = document.getElementById("toggle");
+const statusEl = document.getElementById("status");
+const media = document.getElementById("media");
 
-\<script> (() => {   const timerEl = document.getElementById("timer");   const button = document.getElementById("toggle");   const statusEl = document.getElementById("status");   const media = document.getElementById("media");    let running = false;   let startedAt = 0;   let elapsedBeforeStart = 0;   let tick = null;    function elapsed() {     return elapsedBeforeStart +       (running ? (performance.now() - startedAt) / 1000 : 0);   }    function format(seconds) {     const s = Math.floor(seconds);     const h = Math.floor(s / 3600);     const m = Math.floor((s % 3600) / 60);     const sec = s % 60;      return h > 0       ? \`${String(h).padStart(2,"0")}:${String(m).padStart(2,"0")}:${String(sec).padStart(2,"0")}\`       : \`${String(m).padStart(2,"0")}:${String(sec).padStart(2,"0")}\`;   }    function updatePosition() {     if (!navigator.mediaSession ||         !navigator.mediaSession.setPositionState) return;      try {       navigator.mediaSession.setPositionState({         duration: 86400,         position: Math.min(elapsed(), 86400),         playbackRate: running ? 1 : 0       });     } catch(e) {}   }    function refresh() {     timerEl.textContent = format(elapsed());     updatePosition();   }    function setMediaState() {     if (!navigator.mediaSession) return;      navigator.mediaSession.playbackState =       running ? "playing" : "paused";      updatePosition();   }    function startClock() {     if (running) return;      running = true;     startedAt = performance.now();      setMediaState();     refresh();      tick = setInterval(refresh, 500);      button.textContent = "Dynamic-Island-Test beenden";     statusEl.textContent =       "Timer läuft. Sperre dein iPhone und prüfe die Mediensteuerung.";   }    function pauseClock() {     if (!running) return;      elapsedBeforeStart +=       (performance.now() - startedAt) / 1000;      running = false;      clearInterval(tick);     tick = null;      setMediaState();     refresh();      statusEl.textContent = "Timer pausiert.";   }    async function resumeMedia() {     try {       await media.play();       if (!running) startClock();     } catch(e) {       statusEl.textContent = "Wiedergabe wurde blockiert.";     }   }    async function startTest() {     try {       await media.play();     } catch(e) {       statusEl.textContent =         "iOS hat die Wiedergabe blockiert. Bitte erneut tippen.";       return;     }      if (navigator.mediaSession) {       navigator.mediaSession.metadata = new MediaMetadata({         title: "Rätslio – Rätsel läuft",         artist: "Rätslio",         album: "Rätsel-Timer",         artwork: [           {             src: "[https://raetslio.github.io/icons/rl-192.png](https://raetslio.github.io/icons/rl-192.png)",             sizes: "192x192",             type: "image/png"           },           {             src: "[https://raetslio.github.io/icons/rl-512.png](https://raetslio.github.io/icons/rl-512.png)",             sizes: "512x512",             type: "image/png"           }         ]       });        try {         navigator.mediaSession.setActionHandler("play", resumeMedia);          navigator.mediaSession.setActionHandler("pause", () => {           media.pause();           pauseClock();         });          navigator.mediaSession.setActionHandler("stop", () => {           media.pause();           pauseClock();         });       } catch(e) {}     }      startClock();   }    function endTest() {     media.pause();     pauseClock();      elapsedBeforeStart = 0;     refresh();      if (navigator.mediaSession) {       navigator.mediaSession.playbackState = "none";       navigator.mediaSession.metadata = null;     }      button.textContent = "Dynamic-Island-Test starten";     statusEl.textContent = "Test beendet.";   }    button.addEventListener("click", () => {     if (running) endTest();     else startTest();   });    media.addEventListener("pause", () => {     if (running) pauseClock();   });    media.addEventListener("play", () => {     if (!running) startClock();   });    document.addEventListener("visibilitychange", () => {     if (!document.hidden) refresh();   });    refresh();    if (!navigator.mediaSession) {     statusEl.textContent =       "Media Session API wird von diesem Browser nicht unterstützt.";   } })(); \</script>
+let running = false;
+let startedAt = 0;
+let elapsedBeforeStart = 0;
+let tick = null;
 
-\</body> \</html>
+function elapsed() {
+  return elapsedBeforeStart +
+    (running ? (performance.now() - startedAt) / 1000 : 0);
+}
+
+function format(seconds) {
+  const s = Math.floor(seconds);
+  const h = Math.floor(s / 3600);
+  const m = Math.floor((s % 3600) / 60);
+  const sec = s % 60;
+
+  return h > 0
+    ? `${String(h).padStart(2,"0")}:${String(m).padStart(2,"0")}:${String(sec).padStart(2,"0")}`
+    : `${String(m).padStart(2,"0")}:${String(sec).padStart(2,"0")}`;
+}
+
+function refresh() {
+  timerEl.textContent = format(elapsed());
+  updatePosition();
+}
+
+function updatePosition() {
+  if (!navigator.mediaSession ||
+      !navigator.mediaSession.setPositionState) return;
+
+  try {
+    navigator.mediaSession.setPositionState({
+      duration: 86400,
+      position: Math.min(elapsed(), 86400),
+      playbackRate: running ? 1 : 0
+    });
+  } catch (e) {}
+}
+
+function setMediaState() {
+  if (!navigator.mediaSession) return;
+
+  navigator.mediaSession.playbackState =
+    running ? "playing" : "paused";
+
+  updatePosition();
+}
+
+function startClock() {
+  if (running) return;
+
+  running = true;
+  startedAt = performance.now();
+
+  setMediaState();
+  refresh();
+
+  tick = setInterval(refresh, 500);
+
+  button.textContent = "Dynamic-Island-Test beenden";
+  statusEl.textContent =
+    "Timer läuft. Prüfe jetzt die iOS-Mediensteuerung.";
+}
+
+function pauseClock() {
+  if (!running) return;
+
+  elapsedBeforeStart +=
+    (performance.now() - startedAt) / 1000;
+
+  running = false;
+
+  clearInterval(tick);
+  tick = null;
+
+  setMediaState();
+  refresh();
+
+  statusEl.textContent = "Timer pausiert.";
+}
+
+async function resumeMedia() {
+  try {
+    await media.play();
+    if (!running) startClock();
+  } catch (e) {
+    statusEl.textContent = "Wiedergabe wurde blockiert.";
+  }
+}
+
+async function startTest() {
+  try {
+    await media.play();
+  } catch (e) {
+    statusEl.textContent =
+      "Wiedergabe blockiert. Bitte erneut tippen.";
+    return;
+  }
+
+  if ("mediaSession" in navigator) {
+    navigator.mediaSession.metadata = new MediaMetadata({
+      title: "Rätslio – Rätsel läuft",
+      artist: "Rätslio",
+      album: "Rätsel-Timer",
+      artwork: [
+        {
+          src: "https://raetslio.github.io/icons/rl-192.png",
+          sizes: "192x192",
+          type: "image/png"
+        },
+        {
+          src: "https://raetslio.github.io/icons/rl-512.png",
+          sizes: "512x512",
+          type: "image/png"
+        }
+      ]
+    });
+
+    try {
+      navigator.mediaSession.setActionHandler("play", resumeMedia);
+
+      navigator.mediaSession.setActionHandler("pause", () => {
+        media.pause();
+        pauseClock();
+      });
+
+      navigator.mediaSession.setActionHandler("stop", () => {
+        media.pause();
+        pauseClock();
+      });
+    } catch (e) {}
+  }
+
+  startClock();
+}
+
+function endTest() {
+  media.pause();
+  pauseClock();
+
+  elapsedBeforeStart = 0;
+  refresh();
+
+  if (navigator.mediaSession) {
+    navigator.mediaSession.playbackState = "none";
+    navigator.mediaSession.metadata = null;
+  }
+
+  button.textContent = "Dynamic-Island-Test starten";
+  statusEl.textContent = "Test beendet.";
+}
+
+button.addEventListener("click", () => {
+  if (running) {
+    endTest();
+  } else {
+    startTest();
+  }
+});
+
+media.addEventListener("pause", () => {
+  if (running) pauseClock();
+});
+
+media.addEventListener("play", () => {
+  if (!running) startClock();
+});
+
+document.addEventListener("visibilitychange", () => {
+  if (!document.hidden) refresh();
+});
+
+refresh();
+
+if (!("mediaSession" in navigator)) {
+  statusEl.textContent =
+    "Media Session API wird von diesem Browser nicht unterstützt.";
+}
+</script>
+</body>
+</html>
