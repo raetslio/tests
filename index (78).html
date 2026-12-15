@@ -1,0 +1,267 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#3c5a6e">
+  <title>Rätslio – Dynamic-Island-Test</title>
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      display: grid;
+      place-items: center;
+      background: #3c5a6e;
+      color: #fff;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      text-align: center;
+    }
+    main { width: 100%; padding: 24px; }
+    #timer {
+      font-size: clamp(4rem, 19vw, 6.5rem);
+      line-height: 1.1;
+      font-weight: 650;
+      font-variant-numeric: tabular-nums;
+      letter-spacing: -0.065em;
+      margin-bottom: 30px;
+    }
+    button {
+      border: 0;
+      border-radius: 999px;
+      padding: 16px 28px;
+      background: #fff;
+      color: #263f50;
+      font-size: 1rem;
+      font-weight: 650;
+      cursor: pointer;
+      -webkit-tap-highlight-color: transparent;
+    }
+    button:active { transform: scale(.98); }
+    #status {
+      min-height: 1.4em;
+      margin-top: 20px;
+      color: rgba(255,255,255,.8);
+      font-size: .9rem;
+    }
+  </style>
+</head>
+<body>
+  <main>
+    <div id="timer" role="timer" aria-live="off">00:00</div>
+    <button id="toggle" type="button">Dynamic-Island-Test starten</button>
+    <div id="status"></div>
+  </main>
+
+  <audio id="audio" src="raetslio-puzzle-music.wav"
+         loop playsinline preload="auto"></audio>
+
+  <script>
+    (() => {
+      const timerEl = document.getElementById("timer");
+      const button = document.getElementById("toggle");
+      const statusEl = document.getElementById("status");
+      const audio = document.getElementById("audio");
+
+      // 50 % Lautstärke wie gewünscht.
+      audio.volume = 0.5;
+
+      let running = false;
+      let sessionActive = false;
+      let startedAt = 0;
+      let savedSeconds = 0;
+      let intervalId = null;
+
+      function elapsedSeconds() {
+        return savedSeconds +
+          (running ? (performance.now() - startedAt) / 1000 : 0);
+      }
+
+      function formatTime(totalSeconds) {
+        const total = Math.floor(totalSeconds);
+        const hours = Math.floor(total / 3600);
+        const minutes = Math.floor((total % 3600) / 60);
+        const seconds = total % 60;
+
+        const mm = String(minutes).padStart(2, "0");
+        const ss = String(seconds).padStart(2, "0");
+
+        return hours > 0
+          ? String(hours).padStart(2, "0") + ":" + mm + ":" + ss
+          : mm + ":" + ss;
+      }
+
+      function updatePosition() {
+        if (!("mediaSession" in navigator) ||
+            typeof navigator.mediaSession.setPositionState !== "function") {
+          return;
+        }
+
+        try {
+          navigator.mediaSession.setPositionState({
+            duration: 86400,
+            position: Math.min(elapsedSeconds(), 86400),
+            playbackRate: 1
+          });
+        } catch (_) {
+          // Nicht jeder Browser unterstützt die Positionsanzeige.
+        }
+      }
+
+      function refresh() {
+        timerEl.textContent = formatTime(elapsedSeconds());
+        updatePosition();
+      }
+
+      function startClock() {
+        if (running) return;
+
+        running = true;
+        startedAt = performance.now();
+
+        if (intervalId !== null) clearInterval(intervalId);
+        intervalId = setInterval(refresh, 500);
+
+        button.textContent = "Test beenden";
+        statusEl.textContent = "Musik und Timer laufen.";
+        if ("mediaSession" in navigator) {
+          navigator.mediaSession.playbackState = "playing";
+        }
+        refresh();
+      }
+
+      function pauseClock() {
+        if (!running) return;
+
+        savedSeconds = elapsedSeconds();
+        running = false;
+
+        if (intervalId !== null) {
+          clearInterval(intervalId);
+          intervalId = null;
+        }
+
+        button.textContent = "Fortsetzen";
+        statusEl.textContent = "Timer pausiert.";
+        if ("mediaSession" in navigator) {
+          navigator.mediaSession.playbackState = "paused";
+        }
+        refresh();
+      }
+
+      function setUpMediaSession() {
+        if (!("mediaSession" in navigator) ||
+            typeof MediaMetadata === "undefined") {
+          statusEl.textContent =
+            "Dieser Browser unterstützt die Media Session API nicht.";
+          return;
+        }
+
+        navigator.mediaSession.metadata = new MediaMetadata({
+          title: "Rätslio – Rätsel läuft",
+          artist: "Rätslio",
+          album: "Rätsel-Timer",
+          artwork: [
+            {
+              src: "logo.webp",
+              sizes: "512x512",
+              type: "image/webp"
+            }
+          ]
+        });
+
+        try {
+          navigator.mediaSession.setActionHandler("play", async () => {
+            try {
+              await audio.play();
+              startClock();
+            } catch (_) {
+              statusEl.textContent = "Die Musik konnte nicht fortgesetzt werden.";
+            }
+          });
+
+          navigator.mediaSession.setActionHandler("pause", () => {
+            audio.pause();
+            pauseClock();
+          });
+
+          navigator.mediaSession.setActionHandler("stop", () => {
+            audio.pause();
+            pauseClock();
+          });
+        } catch (_) {
+          // Einzelne Media-Session-Aktionen können browserabhängig sein.
+        }
+      }
+
+      async function startOrResume() {
+        setUpMediaSession();
+
+        try {
+          await audio.play();
+          sessionActive = true;
+          startClock();
+        } catch (error) {
+          statusEl.textContent =
+            "Musikstart fehlgeschlagen. Prüfe, ob die WAV-Datei mit hochgeladen wurde.";
+        }
+      }
+
+      function endTest() {
+        audio.pause();
+        running = false;
+        sessionActive = false;
+        savedSeconds = 0;
+
+        if (intervalId !== null) {
+          clearInterval(intervalId);
+          intervalId = null;
+        }
+
+        try { audio.currentTime = 0; } catch (_) {}
+
+        if ("mediaSession" in navigator) {
+          navigator.mediaSession.playbackState = "none";
+          navigator.mediaSession.metadata = null;
+          try {
+            ["play", "pause", "stop"].forEach(action => {
+              navigator.mediaSession.setActionHandler(action, null);
+            });
+          } catch (_) {}
+        }
+
+        button.textContent = "Dynamic-Island-Test starten";
+        statusEl.textContent = "Test beendet.";
+        refresh();
+      }
+
+      button.addEventListener("click", () => {
+        if (running) {
+          endTest();
+        } else {
+          startOrResume();
+        }
+      });
+
+      audio.addEventListener("pause", () => {
+        if (running) pauseClock();
+      });
+
+      audio.addEventListener("play", () => {
+        if (sessionActive && !running) startClock();
+      });
+
+      document.addEventListener("visibilitychange", () => {
+        if (!document.hidden) refresh();
+      });
+
+      refresh();
+
+      if (!("mediaSession" in navigator)) {
+        statusEl.textContent =
+          "Media Session API nicht verfügbar – bitte mit Safari auf dem iPhone testen.";
+      }
+    })();
+  </script>
+</body>
+</html>
